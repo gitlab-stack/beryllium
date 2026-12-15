@@ -7,21 +7,27 @@ class SiteStore: ObservableObject {
     @Published var sites: [WebSite] = []
 
     // file path for persisting sites
-    private var savePath: URL {
+    private static var savePath: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return docs.appendingPathComponent("beryllium_sites.json")
     }
+
+    private var savePath: URL { Self.savePath }
 
     init() {
         load()
     }
 
+    // read sites straight from disk. also used by the shortcuts intent,
+    // which runs without access to the app's SiteStore instance.
+    static func loadSites() -> [WebSite]? {
+        guard let data = try? Data(contentsOf: savePath) else { return nil }
+        return try? JSONDecoder().decode([WebSite].self, from: data)
+    }
+
     // load sites from disk
     func load() {
-        guard let data = try? Data(contentsOf: savePath),
-              let decoded = try? JSONDecoder().decode([WebSite].self, from: data) else {
-            return
-        }
+        guard let decoded = Self.loadSites() else { return }
         sites = decoded
     }
 

@@ -145,7 +145,7 @@ struct SiteEditorView: View {
                 } header: {
                     Text("behavior")
                 } footer: {
-                    Text("full screen hides the status bar and navigation controls for an immersive experience.")
+                    Text("full screen hides the status bar and starts with the navigation controls hidden. tap with three fingers to show or hide them.")
                 }
 
                 // advanced section
@@ -195,7 +195,7 @@ struct SiteEditorView: View {
             .alert("add to home screen", isPresented: $showingShortcutInfo) {
                 Button("ok") {}
             } message: {
-                Text("save this site first, then open it and use the share button to add a shortcut to your home screen via the shortcuts app.")
+                Text("save this site first, then open it and tap the share button to install a home screen shortcut.")
             }
             .onAppear {
                 if case .edit(let site) = mode {

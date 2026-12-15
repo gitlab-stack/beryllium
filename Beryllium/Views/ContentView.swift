@@ -65,6 +65,30 @@ struct ContentView: View {
             .sheet(item: $siteToShare) { site in
                 AddToHomeScreenView(site: site)
             }
+            // open requests from home screen shortcuts / beryllium:// links.
+            // $pendingSiteID replays the current value on subscribe, so a
+            // request made during a cold launch is not lost.
+            .onReceive(SiteLauncher.shared.$pendingSiteID) { id in
+                guard let id else { return }
+                SiteLauncher.shared.pendingSiteID = nil
+                openFromShortcut(id)
+            }
+        }
+    }
+
+    // present the requested site even if a sheet is up: swiftui can't present
+    // the cover while a sheet is showing, so close the sheet first
+    private func openFromShortcut(_ id: UUID) {
+        guard let site = siteStore.sites.first(where: { $0.id == id }) else { return }
+        let sheetWasOpen = showingAddSite || siteToShare != nil
+        showingAddSite = false
+        siteToShare = nil
+        if sheetWasOpen {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                selectedSite = site
+            }
+        } else {
+            selectedSite = site
         }
     }
 }

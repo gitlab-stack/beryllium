@@ -1,130 +1,100 @@
-// shortcut manager - generates the html page used for home screen shortcuts.
-// the page has two modes:
-//   1. opened in safari: shows step-by-step "add to home screen" instructions
-//   2. opened from home screen (standalone): immediately redirects to beryllium
+// shortcut manager - builds a configuration profile (.mobileconfig) containing
+// a web clip for a site. the web clip's url is beryllium://open?id=<uuid>, so
+// tapping the home screen icon opens the site directly in beryllium.
+//
+// why a profile and not safari's "add to home screen": a safari web clip saves
+// the page's url, which would be the temporary localhost server. that server
+// is gone once beryllium is suspended, so the shortcut would break. safari also
+// blocks navigating to self-contained data: urls. a profile web clip stores the
+// custom-scheme url and the icon itself, so it works with no server afterwards.
 
 import Foundation
 import UIKit
 
 struct ShortcutManager {
-    /// generate the html page that safari serves for "add to home screen".
-    /// uses apple-mobile-web-app-capable so the web clip opens in standalone
-    /// mode and the js redirect fires on subsequent launches.
-    static func generateShortcutHTML(for site: WebSite) -> String {
-        let appURL = "beryllium://open?id=\(site.id.uuidString)"
+    static let profileContentType = "application/x-apple-aspen-config"
 
-        let escapedName = site.name
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
+    /// generate the .mobileconfig data for a site's home screen shortcut.
+    /// the payload identifiers are derived from the site id, so installing the
+    /// profile again for the same site replaces the previous shortcut.
+    static func generateProfile(for site: WebSite) -> Data? {
+        let siteID = site.id.uuidString
+        let name = site.name.isEmpty ? "beryllium" : site.name
 
-        let escapedURL = site.urlString
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-
-        // encode site icon as base64 for the apple-touch-icon so the home
-        // screen shortcut gets the correct icon
-        var iconLink = ""
-        if let image = site.iconSource.uiImage,
-           let pngData = image.pngData() {
-            let base64 = pngData.base64EncodedString()
-            iconLink = """
-            <link rel="apple-touch-icon" href="data:image/png;base64,\(base64)">
-            """
+        var webClip: [String: Any] = [
+            "PayloadType": "com.apple.webClip.managed",
+            "PayloadVersion": 1,
+            "PayloadIdentifier": "com.beryllium.app.webclip.\(siteID)",
+            "PayloadUUID": UUID().uuidString,
+            "PayloadDisplayName": name,
+            "Label": name,
+            "URL": "beryllium://open?id=\(siteID)",
+            "IsRemovable": true,
+            "Precomposed": true,
+        ]
+        if let iconData = iconImage(for: site).pngData() {
+            webClip["Icon"] = iconData
         }
 
-        return """
-        <!DOCTYPE html>
-        <html>
-        <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <meta name="apple-mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-        <meta name="apple-mobile-web-app-title" content="\(escapedName)">
-        \(iconLink)
-        <title>\(escapedName)</title>
-        <style>
-        *{margin:0;padding:0;box-sizing:border-box}
-        body{
-            font-family:-apple-system,BlinkMacSystemFont,sans-serif;
-            background:#000;color:#fff;
-            min-height:100vh;min-height:100dvh;
-            display:flex;flex-direction:column;
-            align-items:center;justify-content:center;
-            padding:32px 24px;text-align:center;
-            -webkit-user-select:none;user-select:none;
+        let profile: [String: Any] = [
+            "PayloadType": "Configuration",
+            "PayloadVersion": 1,
+            "PayloadIdentifier": "com.beryllium.app.shortcut.\(siteID)",
+            "PayloadUUID": UUID().uuidString,
+            "PayloadDisplayName": "\(name) (beryllium shortcut)",
+            "PayloadDescription": "adds a home screen icon that opens \(name) in beryllium.",
+            "PayloadOrganization": "beryllium",
+            "PayloadRemovalDisallowed": false,
+            "PayloadContent": [webClip],
+        ]
+
+        return try? PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0)
+    }
+
+    /// square, unmasked icon (ios applies the rounded mask itself).
+    /// mirrors SiteIconView: custom image if set, otherwise color + first letter.
+    static func iconImage(for site: WebSite, side: CGFloat = 180) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let rect = CGRect(x: 0, y: 0, width: side, height: side)
+
+        return UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
+            if let image = site.iconSource.uiImage, image.size.width > 0, image.size.height > 0 {
+                // aspect fill into the square
+                let scale = max(side / image.size.width, side / image.size.height)
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2,
+                                      width: size.width, height: size.height))
+                return
+            }
+
+            UIColor(hex: site.iconColorHex).setFill()
+            UIRectFill(rect)
+
+            let letter = String(site.name.prefix(1)).uppercased() as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: side * 0.45, weight: .bold),
+                .foregroundColor: UIColor.white,
+            ]
+            let textSize = letter.size(withAttributes: attrs)
+            letter.draw(at: CGPoint(x: (side - textSize.width) / 2, y: (side - textSize.height) / 2),
+                        withAttributes: attrs)
         }
-        h1{font-size:22px;font-weight:700;margin-bottom:6px}
-        .url{font-size:13px;color:#888;margin-bottom:36px;word-break:break-all}
-        .steps{text-align:left;max-width:300px;margin-bottom:32px}
-        .step{display:flex;align-items:flex-start;gap:12px;margin-bottom:20px}
-        .num{
-            background:#007AFF;width:26px;height:26px;border-radius:13px;
-            display:flex;align-items:center;justify-content:center;
-            font-weight:700;font-size:13px;flex-shrink:0;
+    }
+}
+
+private extension UIColor {
+    // same parsing rules as Color(hex:), falling back to system blue
+    convenience init(hex: String) {
+        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        guard hex.count == 6, Scanner(string: hex).scanHexInt64(&int) else {
+            self.init(red: 0, green: 122 / 255, blue: 1, alpha: 1)
+            return
         }
-        .txt{font-size:15px;line-height:1.5;padding-top:1px}
-        .share-icon{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin:0 2px}
-        .btn{
-            display:inline-block;background:#007AFF;color:#fff;
-            border:none;padding:13px 28px;border-radius:12px;
-            font-size:16px;font-weight:600;text-decoration:none;
-        }
-        .loading{display:none;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:16px}
-        .loading.active{display:flex}
-        .content.hidden{display:none}
-        .spinner{
-            width:32px;height:32px;border:3px solid #333;
-            border-top-color:#007AFF;border-radius:50%;
-            animation:spin .8s linear infinite;
-        }
-        @keyframes spin{to{transform:rotate(360deg)}}
-        </style>
-        <script>
-        // if launched from home screen (standalone mode), redirect into beryllium
-        if(window.navigator.standalone){
-            document.addEventListener('DOMContentLoaded',function(){
-                document.querySelector('.content').classList.add('hidden');
-                document.querySelector('.loading').classList.add('active');
-                window.location.href="\(appURL)";
-            });
-        }
-        </script>
-        </head>
-        <body>
-        <div class="loading">
-            <div class="spinner"></div>
-            <p>opening \(escapedName)...</p>
-        </div>
-        <div class="content">
-            <h1>\(escapedName)</h1>
-            <div class="url">\(escapedURL)</div>
-            <div class="steps">
-                <div class="step">
-                    <div class="num">1</div>
-                    <div class="txt">Tap the <strong>Share</strong> button
-                        <svg class="share-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8"/>
-                            <polyline points="16,6 12,2 8,6"/>
-                            <line x1="12" y1="2" x2="12" y2="15"/>
-                        </svg>
-                        at the bottom of Safari
-                    </div>
-                </div>
-                <div class="step">
-                    <div class="num">2</div>
-                    <div class="txt">Scroll down and tap <strong>"Add to Home Screen"</strong></div>
-                </div>
-                <div class="step">
-                    <div class="num">3</div>
-                    <div class="txt">Tap <strong>"Add"</strong> — done!</div>
-                </div>
-            </div>
-            <a class="btn" href="\(appURL)">open in beryllium</a>
-        </div>
-        </body>
-        </html>
-        """
+        self.init(red: CGFloat((int >> 16) & 0xFF) / 255,
+                  green: CGFloat((int >> 8) & 0xFF) / 255,
+                  blue: CGFloat(int & 0xFF) / 255,
+                  alpha: 1)
     }
 }

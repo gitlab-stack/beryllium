@@ -9,9 +9,11 @@ struct BerylliumApp: App {
 
     var body: some Scene {
         WindowGroup {
+            // keep handlers inside environmentObject so anything they present
+            // can read SiteStore
             ContentView()
-                .environmentObject(siteStore)
                 .handleBerylliumURLs()
+                .environmentObject(siteStore)
         }
     }
 }

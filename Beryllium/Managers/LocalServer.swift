@@ -1,5 +1,5 @@
-// local http server - serves a single html page on localhost
-// used to serve the "add to home screen" shortcut page to safari.
+// local http server - serves a single response on localhost
+// used to hand the home screen shortcut profile (.mobileconfig) to safari.
 // built on the Network framework (no dependencies).
 
 import Foundation
@@ -8,16 +8,18 @@ import Network
 class LocalServer {
     private var listener: NWListener?
     private var responseData: Data?
+    private var contentType = "text/html; charset=utf-8"
     private var autoStopTimer: Timer?
 
     var port: UInt16? {
         listener?.port?.rawValue
     }
 
-    func start(html: String, completion: @escaping (UInt16?) -> Void) {
+    func start(data: Data, contentType: String, completion: @escaping (UInt16?) -> Void) {
         // stop any existing listener first
         stop()
-        responseData = html.data(using: .utf8)
+        responseData = data
+        self.contentType = contentType
 
         do {
             listener = try NWListener(using: .tcp, on: .any)
@@ -56,7 +58,8 @@ class LocalServer {
                 connection.cancel()
                 return
             }
-            let header = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(data.count)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+            let contentType = self?.contentType ?? "application/octet-stream"
+            let header = "HTTP/1.1 200 OK\r\nContent-Type: \(contentType)\r\nContent-Length: \(data.count)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
             var response = Data(header.utf8)
             response.append(data)
             connection.send(content: response, completion: .contentProcessed { _ in

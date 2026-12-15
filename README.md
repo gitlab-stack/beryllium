@@ -16,7 +16,7 @@ beryllium wraps any website into a native ios/ipados container using wkwebview. 
 - **inline media** - configure inline video/audio playback per site
 - **custom user agent** - spoof the user agent string for sites that need it
 - **javascript toggle** - disable javascript for lightweight/reader views
-- **home screen shortcuts** - add sites to your home screen via the beryllium:// url scheme
+- **home screen shortcuts** - an "open site" action for the shortcuts app (add it to the home screen, no launch prompt), or a web clip profile that opens the site via the beryllium:// url scheme
 - **deep linking** - open any configured site directly with `beryllium://open?id=<uuid>`
 - **ipa generator** - build standalone .ipa files for individual sites (requires macos + xcode)
 
@@ -72,7 +72,7 @@ the main app ipa is also auto-built on every push to `main` and attached to gith
 3. configure orientation, javascript, stikjit, and other options
 4. tap **save** — the site appears in your list
 5. tap any site to open it in the web container
-6. triple-tap inside the container to toggle the navigation bar
+6. tap with three fingers inside the container to toggle the navigation bar (hidden by default in full screen mode)
 7. use the share/shortcut feature to add sites to your home screen
 
 ## url scheme
@@ -113,7 +113,9 @@ Beryllium/                              # ios/ipados app
 │   └── WebContainerView.swift          # wkwebview wrapper
 └── Managers/
     ├── OrientationLockModifier.swift   # orientation forcing
-    ├── ShortcutManager.swift           # home screen shortcut generation
+    ├── OpenSiteIntent.swift            # shortcuts app "open site" action
+    ├── LocalServer.swift               # one-shot localhost server for the shortcut profile
+    ├── ShortcutManager.swift           # home screen shortcut (web clip .mobileconfig) generation
     └── URLSchemeHandler.swift          # deep link handling
 
 ipa-generator/                          # macos command-line tool

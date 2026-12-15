@@ -13,6 +13,8 @@
 			<string>com.beryllium.app</string>
 		</dict>
 	</array>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>save site icons to photos so you can use them for home screen shortcuts.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
